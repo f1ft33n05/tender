@@ -1,60 +1,107 @@
-# Tenderite Document Manager — Web Stage 3
+# Tenderite Document Manager — Daily Access Code Edition
 
-This stage adds a FastAPI portal and server-side Tenderite authentication while retaining the existing dashboard scraper, SQLite store and document downloader.
+FastAPI portal for collecting and presenting Tenderite prequalification documents due today.
 
-## Authentication flow
+## Portal access
 
-1. A user opens `/` and authenticates to the portal using HTTP Basic credentials.
-2. If no Tenderite session exists (or the saved session has expired), the portal displays a Tenderite login form.
-3. The user submits their Tenderite email/phone and password over HTTPS.
-4. Headless Playwright on the server signs in, waits for Tenderite's post-login redirect to `/dashboard.php`, navigates to `/prequalification/prequalification_dashboard.php`, verifies `#team .member-info`, and saves Playwright storage state.
-5. The portal returns to `/`, reads applications due today in `Africa/Blantyre`, scans each remote Order ID directory, downloads missing supported files, and lists all available local files.
+The portal is unlocked using a five-character daily code emailed from `f1ft33n05@gmail.com` to the three configured recipients:
 
-Tenderite credentials are not written to disk or logs. The session JSON is sensitive and is stored under `DATA_DIR`.
+- `none2dip@gmail.com`
+- `amadkadar@yahoo.com`
+- `reelzak47@gmail.com`
 
-## Local Windows test
+At 12:00 noon Malawi time (`Africa/Blantyre`), a Render Cron Job calls the web service. The service generates a random five-character code, emails it through Gmail SMTP, and stores only an HMAC hash on the persistent disk. The code expires at midnight Malawi time. The access cookie is HTTP-only, SameSite strict, and expires at the same midnight boundary.
 
-PowerShell, from this folder:
+The access code is separate from Tenderite authentication. After unlocking the portal, users still connect the Tenderite account when the saved Tenderite session is missing or expired.
+
+Failed code attempts are rate-limited per client IP (eight attempts per 15 minutes). Keep the web service at one worker; this version uses process-local locks and SQLite.
+
+## Gmail setup
+
+1. Enable 2-Step Verification on the Google account `f1ft33n05@gmail.com`.
+2. Create a Google App Password for this application.
+3. Put that App Password in Render as `GMAIL_APP_PASSWORD`. Do not use the normal Gmail account password.
+4. Never commit the App Password to Git or share it in chat.
+
+Gmail SMTP uses `smtp.gmail.com` over SSL on port `465`.
+
+## Render web service configuration
+
+Deploy as a Docker web service using the included `Dockerfile`. Attach a persistent disk mounted at `/var/data`.
+
+Set these environment variables on the **web service**:
+
+| Variable | Value |
+|---|---|
+| `DATA_DIR` | `/var/data` |
+| `DOWNLOAD_ROOT` | `/var/data/Documents` |
+| `GMAIL_SENDER` | `f1ft33n05@gmail.com` |
+| `GMAIL_APP_PASSWORD` | Google App Password (secret) |
+| `ACCESS_CODE_RECIPIENTS` | `none2dip@gmail.com,amadkadar@yahoo.com,reelzak47@gmail.com` |
+| `ACCESS_CODE_PEPPER` | Random secret, at least 32 characters |
+| `PORTAL_CODE_SECRET` | A separate random secret, at least 32 characters |
+| `CRON_SECRET` | Another separate random secret, at least 32 characters |
+
+Generate three separate random secrets. For example, locally run `python -c "import secrets; print(secrets.token_urlsafe(48))"` three times and assign one output to each secret variable. Do not reuse the Gmail App Password as any of these secrets.
+
+Do not deploy without the persistent disk: the SQLite database, Tenderite session, downloaded documents and daily access-code hash must survive container restarts.
+
+## Render Cron Job configuration
+
+Create a separate **Cron Job** in Render using the same Git repository and Dockerfile.
+
+- Build command: leave the Docker build configuration as for the web service.
+- Command: `python send_daily_code.py`
+- Schedule: `0 10 * * *`
+
+Render cron schedules use UTC. `10:00 UTC` is `12:00 noon` in Malawi (`Africa/Blantyre`, UTC+2).
+
+Set these environment variables on the **Cron Job**:
+
+| Variable | Value |
+|---|---|
+| `PORTAL_BASE_URL` | Public HTTPS URL of the deployed web service, e.g. `https://your-service.onrender.com` |
+| `CRON_SECRET` | Exactly the same value configured on the web service |
+
+The cron job does not need the persistent disk; it calls the web service, which writes the code hash to its own persistent disk and sends the email. The endpoint is protected by `CRON_SECRET` and refuses to generate a code before noon Malawi time. Repeated calls on the same day do not generate a replacement code or resend the email.
+
+## Local testing
+
+Set the required environment variables in PowerShell, including a Gmail App Password and the secrets. The app will not allow access if `PORTAL_CODE_SECRET` is missing.
 
 ```powershell
-py -m venv .venv
-.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
-python -m playwright install chromium
-$env:PORTAL_USERNAME = "portal-admin"
-$env:PORTAL_PASSWORD = "set-a-long-local-password"
-$env:DATA_DIR = "$PWD\data"
 uvicorn webapp:app --host 127.0.0.1 --port 8000
 ```
 
-Open `http://127.0.0.1:8000/`. The browser will first ask for the portal username/password (HTTP Basic). Then enter Tenderite credentials in the portal form.
+The daily email is intended to be triggered by the Render Cron Job. To test the sender locally, call the protected endpoint after noon Malawi time with the `X-Cron-Secret` header.
 
-## Render deployment
+## Tenderite workflow
 
-Deploy this repository as a **Docker web service** using the included `Dockerfile`.
+1. User enters the daily portal access code.
+2. If no Tenderite session exists (or the saved session has expired), the portal displays the Tenderite login form.
+3. The user submits Tenderite email/phone and password over HTTPS.
+4. Headless Playwright signs in, follows Tenderite's redirect to `/dashboard.php`, navigates to `/prequalification/prequalification_dashboard.php`, verifies `#team .member-info`, and saves the authenticated browser state.
+5. The portal reads applications due today in `Africa/Blantyre`, scans each remote Order ID directory, downloads missing supported files and lists local files.
 
-Attach a Render persistent disk mounted at `/var/data`, then set these environment variables:
-
-- `DATA_DIR=/var/data`
-- `DOWNLOAD_ROOT=/var/data/Documents`
-- `PORTAL_USERNAME` — a username for access to this portal
-- `PORTAL_PASSWORD` — a long, unique portal password
-
-The app stores the SQLite database and Tenderite session under the persistent disk; downloaded documents are stored at `/var/data/Documents`. Do not deploy without the persistent disk: Render's ordinary container filesystem is ephemeral.
-
-Keep the service at one Uvicorn worker because this version uses a process-local lock and SQLite. Do not commit session files, credentials, database files or downloaded documents.
+Tenderite credentials are not written to disk or logs. The Tenderite session JSON is sensitive and stored under `DATA_DIR`.
 
 ## Routes
 
-- `GET /` — validate session, synchronise today's due applications and list local documents.
-- `POST /connect` — perform server-side Tenderite login and capture session.
-- `POST /disconnect` — remove the saved Tenderite session.
+- `GET /` — code gate, then dashboard and daily document synchronisation.
+- `POST /verify-code` — validates the emailed daily code and issues the browser access cookie.
+- `POST /portal-logout` — clears the portal access cookie.
+- `POST /connect` — performs Tenderite login and captures session.
+- `POST /disconnect` — removes the saved Tenderite session.
 - `GET /download/{order_id}/{filename}` — protected document download.
+- `POST /internal/generate-daily-code` — protected internal endpoint called by Render Cron Job.
 - `GET /health` — health check.
 
-## Notes
+## Security and operations
 
-- Tenderite's login page currently labels the username field "Email or phone number" and redirects successful logins to `/dashboard.php`; the automation then navigates to the prequalification dashboard.
-- This implementation expects no CAPTCHA or multi-factor challenge. If Tenderite introduces one, the login flow will need an additional verification step.
-- The downloader's source-directory requests are still public-directory requests, as in the existing project. The Tenderite browser session is used to read the dashboard.
-- This is a first deployment stage. Before wider production use, add automated tests, backups for the persistent disk, and a controlled session-refresh procedure.
+- Store all secrets in Render environment variables, never in Git.
+- The code is not stored in plaintext; only its HMAC digest is persisted.
+- The access-code hash is stored on the web service's persistent disk alongside the other application data.
+- The portal access cookie is HTTP-only and SameSite strict; it expires at midnight Malawi time.
+- The daily code is five characters, so the per-IP failed-attempt limit is important. Keep the portal private and share the code only with the intended recipients.
+- Back up the Render persistent disk, including the SQLite database and Tenderite session.
