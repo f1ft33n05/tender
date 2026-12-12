@@ -1,0 +1,19 @@
+
+name: Daily Portal Access Code
+
+on:
+  schedule:
+    - cron: "0 10 * * *"
+  workflow_dispatch:
+
+jobs:
+  send-daily-code:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Trigger daily access code
+        run: |
+          curl --fail --silent --show-error \
+            -X POST \
+            "${{ secrets.PORTAL_BASE_URL }}/internal/generate-daily-code" \
+            -H "X-Cron-Secret: ${{ secrets.CRON_SECRET }}"
