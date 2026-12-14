@@ -292,10 +292,8 @@ def cron_generate_daily_code(request: Request):
     if not CRON_SECRET or not secrets.compare_digest(supplied, CRON_SECRET):
         raise HTTPException(status_code=403, detail="Forbidden.")
 
-    local_now = datetime.now(ZoneInfo(TIME_ZONE))
-    if local_now.hour < 12:
-        raise HTTPException(status_code=409, detail="Daily code generation is scheduled for noon Malawi time.")
-
+    # Generation is allowed at any time. The daily state check inside
+    # generate_and_email_daily_code() prevents a second email that day.
     with CODE_JOB_LOCK:
         try:
             result = generate_and_email_daily_code()

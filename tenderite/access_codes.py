@@ -65,12 +65,11 @@ def _send_email(code: str, expires_at: datetime):
     if len(recipients) > 1:
         message["Bcc"] = ", ".join(recipients[1:])
     message.set_content(
-        "Today's daily access code is:\n\n"
+        "Your daily Tenderite Document Portal access code is:\n\n"
         f"    {code}\n\n"
         f"This code expires at midnight ({TIME_ZONE}) on "
         f"{expires_at.strftime('%d %B %Y')}.\n\n"
-        "Open https://tenderite.onrender.com in a browser and enter the five-character code "
-        "in the portal access window that shows up when you open it."
+        "Enter the five-character code in the portal access window. "
         "Do not forward this email to unauthorised people."
     )
 
@@ -106,9 +105,6 @@ def _write_state(state):
 def generate_and_email_daily_code():
     """Send one code per Malawi calendar day; safe to call repeatedly."""
     now = _local_now()
-    if now.hour < 12:
-        raise AccessCodeError("The daily code cannot be generated before noon Malawi time.")
-
     today = now.date().isoformat()
     current_state = _read_state()
     if current_state and current_state.get("date") == today and current_state.get("sent"):

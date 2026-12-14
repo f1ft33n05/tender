@@ -10,7 +10,7 @@ The portal is unlocked using a five-character daily code emailed from `f1ft33n05
 - `amadkadar@yahoo.com`
 - `reelzak47@gmail.com`
 
-At 12:00 noon Malawi time (`Africa/Blantyre`), a Render Cron Job calls the web service. The service generates a random five-character code, emails it through Gmail SMTP, and stores only an HMAC hash on the persistent disk. The code expires at midnight Malawi time. The access cookie is HTTP-only, SameSite strict, and expires at the same midnight boundary.
+At the scheduled time, GitHub Actions calls the web service. The first successful request on any Malawi calendar day (`Africa/Blantyre`) generates the code. The service generates a random five-character code, emails it through Gmail SMTP, and stores only an HMAC hash on the persistent disk. The code expires at midnight Malawi time. The access cookie is HTTP-only, SameSite strict, and expires at the same midnight boundary.
 
 The access code is separate from Tenderite authentication. After unlocking the portal, users still connect the Tenderite account when the saved Tenderite session is missing or expired.
 
@@ -63,7 +63,7 @@ Set these environment variables on the **Cron Job**:
 | `PORTAL_BASE_URL` | Public HTTPS URL of the deployed web service, e.g. `https://your-service.onrender.com` |
 | `CRON_SECRET` | Exactly the same value configured on the web service |
 
-The cron job does not need the persistent disk; it calls the web service, which writes the code hash to its own persistent disk and sends the email. The endpoint is protected by `CRON_SECRET` and refuses to generate a code before noon Malawi time. Repeated calls on the same day do not generate a replacement code or resend the email.
+The cron job does not need the persistent disk; it calls the web service, which writes the code hash to its own persistent disk and sends the email. The endpoint is protected by `CRON_SECRET` and accepts requests at any time. Repeated calls on the same Malawi calendar day do not generate a replacement code or resend the email. The code expires at midnight Malawi time.
 
 ## Local testing
 
@@ -74,7 +74,7 @@ pip install -r requirements.txt
 uvicorn webapp:app --host 127.0.0.1 --port 8000
 ```
 
-The daily email is intended to be triggered by the Render Cron Job. To test the sender locally, call the protected endpoint after noon Malawi time with the `X-Cron-Secret` header.
+The daily email is intended to be triggered by the Render Cron Job. To trigger code generation, call the protected endpoint at any time with the `X-Cron-Secret` header. Only the first successful generation for that Malawi calendar day sends an email.
 
 ## Tenderite workflow
 
@@ -94,7 +94,7 @@ Tenderite credentials are not written to disk or logs. The Tenderite session JSO
 - `POST /connect` — performs Tenderite login and captures session.
 - `POST /disconnect` — removes the saved Tenderite session.
 - `GET /download/{order_id}/{filename}` — protected document download.
-- `POST /internal/generate-daily-code` — protected internal endpoint called by Render Cron Job.
+- `POST /internal/generate-daily-code` — protected internal endpoint called by GitHub Actions.
 - `GET /health` — health check.
 
 ## Security and operations
