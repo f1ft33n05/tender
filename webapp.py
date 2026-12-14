@@ -187,7 +187,7 @@ def render_documents(records, sync_results):
         if result.get("error") or result.get("status") == "download_errors":
             warning = f'<p class="warning">Sync issue: {html.escape(str(result.get("error") or "Some files could not be downloaded."))}</p>'
         if not files:
-            files_html = '<p class="muted">No supported local documents are available yet.</p>'
+            files_html = '<p class="muted">No submissions yet.</p>'
         else:
             files_html = "<ul>" + "".join(files) + "</ul>"
         cards.append(f'''<section class="card"><h2>{html.escape(record.get('application') or 'Application')}</h2>
@@ -195,17 +195,17 @@ def render_documents(records, sync_results):
 {warning}{files_html}</section>''')
 
     if not cards:
-        content = '<section class="card"><p>No applications are due today.</p></section>'
+        content = '<section class="card"><p>No quotes are due today.</p></section>'
     else:
         content = "".join(cards)
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Tenderite Document Portal</title><style>
+<title>Submitted Tenders</title><style>
 *{{box-sizing:border-box}}body{{font-family:Arial,sans-serif;background:#f4f6f8;margin:0;padding:22px;color:#17202a}}
 main{{max-width:900px;margin:auto}}header{{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}}
 h1{{font-size:25px}}.card{{background:white;border-radius:12px;padding:20px;margin:16px 0;box-shadow:0 3px 16px #17202a0c}}
 h2{{font-size:19px;margin:0 0 8px}}.meta,.muted{{color:#64748b;font-size:14px}}li{{margin:10px 0;overflow-wrap:anywhere}}a{{color:#155e9a}}.warning{{background:#fff4e5;padding:10px;border-radius:7px;color:#7d4e00}}
 button{{padding:9px 13px;border:1px solid #cbd5e1;border-radius:7px;background:white}}
-</style></head><body><main><header><div><h1>Tenderite Document Portal</h1><p class="meta">Applications due {today} · Africa/Blantyre</p></div>
+</style></head><body><main><header><div><h1>Submitted Tenders</h1><p class="meta">Submissions due {today} · Africa/Blantyre</p></div>
 <form method="post" action="/disconnect"><button type="submit">Disconnect Tenderite</button></form><form method="post" action="/portal-logout"><button type="submit">Lock portal</button></form></header>
 {content}</main></body></html>"""
 

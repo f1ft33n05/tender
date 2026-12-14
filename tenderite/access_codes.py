@@ -76,7 +76,7 @@ def _send_email(code: str, expires_at: datetime):
         f"This code expires at midnight ({TIME_ZONE}) on "
         f"{expires_at.strftime('%d %B %Y')}.\n\n"
         "Go to https://tenderite.onrender.com and enter this five-character code in the portal access window to access submitted tenders.\n\n"
-        "Do not forward this email to unauthorised people."
+        "Do not forward this email to unauthorised people. \n\n"
         "Regards,\n1505"
     )
     raw_message = base64.urlsafe_b64encode(message.as_bytes()).decode("ascii")
