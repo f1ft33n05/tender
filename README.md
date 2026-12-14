@@ -10,20 +10,31 @@ The portal is unlocked using a five-character daily code emailed from `f1ft33n05
 - `amadkadar@yahoo.com`
 - `reelzak47@gmail.com`
 
-At the scheduled time, GitHub Actions calls the web service. The first successful request on any Malawi calendar day (`Africa/Blantyre`) generates the code. The service generates a random five-character code, emails it through Gmail SMTP, and stores only an HMAC hash on the persistent disk. The code expires at midnight Malawi time. The access cookie is HTTP-only, SameSite strict, and expires at the same midnight boundary.
+At the scheduled time, GitHub Actions calls the web service. The first successful request on any Malawi calendar day (`Africa/Blantyre`) generates the code. The service generates a random five-character code, emails it through the Gmail API over HTTPS, and stores only an HMAC hash in its configured state file. The code expires at midnight Malawi time. The access cookie is HTTP-only, SameSite strict, and expires at the same midnight boundary.
 
 The access code is separate from Tenderite authentication. After unlocking the portal, users still connect the Tenderite account when the saved Tenderite session is missing or expired.
 
 Failed code attempts are rate-limited per client IP (eight attempts per 15 minutes). Keep the web service at one worker; this version uses process-local locks and SQLite.
 
-## Gmail setup
+## Gmail API setup (one-time)
 
-1. Enable 2-Step Verification on the Google account `f1ft33n05@gmail.com`.
-2. Create a Google App Password for this application.
-3. Put that App Password in Render as `GMAIL_APP_PASSWORD`. Do not use the normal Gmail account password.
-4. Never commit the App Password to Git or share it in chat.
+Render Free blocks outbound SMTP ports 25, 465 and 587. This project therefore sends through the Gmail API over HTTPS (port 443).
 
-Gmail SMTP uses `smtp.gmail.com` over SSL on port `465`.
+1. In Google Cloud Console, create/select a project and enable the **Gmail API**.
+2. Configure the Google Auth Platform OAuth consent screen. For a personal Gmail account, choose **External** and complete the required app details. While the app is in Testing, add `f1ft33n05@gmail.com` as a test user.
+3. Create an OAuth Client ID with application type **Desktop app** and download its JSON file. Save it beside `gmail_oauth_setup.py` as `credentials.json` (do not commit this file).
+4. On your local Windows computer, run:
+
+   ```powershell
+   python -m pip install google-auth-oauthlib
+   python gmail_oauth_setup.py
+   ```
+
+5. Sign in as `f1ft33n05@gmail.com` in the browser window and grant the Gmail send permission. The script prints `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET` and `GMAIL_REFRESH_TOKEN`.
+6. Add those three values as **Render environment variables**. Keep them secret. Do not put `credentials.json` or the refresh token in GitHub.
+7. The Gmail API sends messages as the authorized Gmail account. The configured `GMAIL_SENDER` should remain `f1ft33n05@gmail.com`.
+
+If the OAuth consent screen remains in **Testing**, Google refresh tokens for External apps generally expire after seven days when Gmail scopes are requested. To avoid recurring reauthorization, publish the OAuth app to **In production**. Google may show an unverified-app warning and may require verification for broader distribution; this app is only authorizing the owner's own Gmail account. Keep the scope limited to `https://www.googleapis.com/auth/gmail.send`.
 
 ## Render web service configuration
 
@@ -36,7 +47,9 @@ Set these environment variables on the **web service**:
 | `DATA_DIR` | `/var/data` |
 | `DOWNLOAD_ROOT` | `/var/data/Documents` |
 | `GMAIL_SENDER` | `f1ft33n05@gmail.com` |
-| `GMAIL_APP_PASSWORD` | Google App Password (secret) |
+| `GMAIL_CLIENT_ID` | OAuth Desktop client ID (secret configuration) |
+| `GMAIL_CLIENT_SECRET` | OAuth Desktop client secret |
+| `GMAIL_REFRESH_TOKEN` | Gmail OAuth refresh token (secret) |
 | `ACCESS_CODE_RECIPIENTS` | `none2dip@gmail.com,amadkadar@yahoo.com,reelzak47@gmail.com` |
 | `ACCESS_CODE_PEPPER` | Random secret, at least 32 characters |
 | `PORTAL_CODE_SECRET` | A separate random secret, at least 32 characters |
@@ -67,7 +80,7 @@ The cron job does not need the persistent disk; it calls the web service, which 
 
 ## Local testing
 
-Set the required environment variables in PowerShell, including a Gmail App Password and the secrets. The app will not allow access if `PORTAL_CODE_SECRET` is missing.
+Set the required environment variables in PowerShell, including the Gmail OAuth environment variables and the application secrets. The app will not allow access if `PORTAL_CODE_SECRET` is missing.
 
 ```powershell
 pip install -r requirements.txt

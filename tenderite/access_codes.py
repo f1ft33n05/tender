@@ -1,15 +1,16 @@
-"""Daily emailed access codes for the Tenderite portal."""
+"""Daily emailed access codes for the Tenderite portal, delivered via Gmail API."""
+import base64
 import hashlib
 import hmac
 import json
 import os
 import secrets
-import smtplib
-import ssl
 from datetime import datetime, time, timedelta
 from email.message import EmailMessage
 from pathlib import Path
 from zoneinfo import ZoneInfo
+
+import requests
 
 from config import TIME_ZONE, SESSION_PATH
 
@@ -26,6 +27,8 @@ DEFAULT_RECIPIENTS = (
     "amadkadar@yahoo.com",
     "reelzak47@gmail.com",
 )
+GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token"
+GMAIL_SEND_URL = "https://gmail.googleapis.com/gmail/v1/users/me/messages/send"
 
 
 def _local_now():
@@ -52,10 +55,13 @@ def _recipients():
 
 
 def _send_email(code: str, expires_at: datetime):
+    """Send via Gmail API over HTTPS (port 443), compatible with Render Free."""
     sender = os.getenv("GMAIL_SENDER", "f1ft33n05@gmail.com").strip()
-    app_password = os.getenv("GMAIL_APP_PASSWORD", "").replace(" ", "")
-    if not app_password:
-        raise AccessCodeError("GMAIL_APP_PASSWORD is not configured in the environment.")
+    client_id = os.getenv("GMAIL_CLIENT_ID", "").strip()
+    client_secret = os.getenv("GMAIL_CLIENT_SECRET", "").strip()
+    refresh_token = os.getenv("GMAIL_REFRESH_TOKEN", "").strip()
+    if not all((client_id, client_secret, refresh_token)):
+        raise AccessCodeError("GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET and GMAIL_REFRESH_TOKEN must be configured.")
 
     recipients = _recipients()
     message = EmailMessage()
@@ -72,14 +78,41 @@ def _send_email(code: str, expires_at: datetime):
         "Enter the five-character code in the portal access window. "
         "Do not forward this email to unauthorised people."
     )
+    raw_message = base64.urlsafe_b64encode(message.as_bytes()).decode("ascii")
 
     try:
-        context = ssl.create_default_context()
-        with smtplib.SMTP_SSL("smtp.gmail.com", 465, context=context, timeout=30) as smtp:
-            smtp.login(sender, app_password)
-            smtp.send_message(message)
-    except Exception as exc:
-        raise AccessCodeError("Gmail could not send the daily access-code email. Check the Gmail app password and SMTP settings.") from exc
+        token_response = requests.post(
+            GOOGLE_TOKEN_URL,
+            data={
+                "client_id": client_id,
+                "client_secret": client_secret,
+                "refresh_token": refresh_token,
+                "grant_type": "refresh_token",
+            },
+            timeout=20,
+        )
+        token_response.raise_for_status()
+        access_token = token_response.json().get("access_token")
+        if not access_token:
+            raise AccessCodeError("Google OAuth did not return an access token.")
+
+        send_response = requests.post(
+            GMAIL_SEND_URL,
+            headers={"Authorization": f"Bearer {access_token}"},
+            json={"raw": raw_message},
+            timeout=30,
+        )
+        send_response.raise_for_status()
+    except AccessCodeError:
+        raise
+    except requests.RequestException as exc:
+        detail = ""
+        response = getattr(exc, "response", None)
+        if response is not None:
+            detail = f" Google returned HTTP {response.status_code}: {response.text[:500]}"
+        raise AccessCodeError(f"Gmail API email delivery failed.{detail}") from exc
+    except (ValueError, KeyError) as exc:
+        raise AccessCodeError("Google OAuth returned an invalid response.") from exc
 
 
 def _read_state():
