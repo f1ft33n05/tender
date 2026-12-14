@@ -65,18 +65,19 @@ def _send_email(code: str, expires_at: datetime):
 
     recipients = _recipients()
     message = EmailMessage()
-    message["Subject"] = "Tenderite Document Portal — Daily Access Code"
+    message["Subject"] = "Daily Access Code"
     message["From"] = sender
     message["To"] = recipients[0]
     if len(recipients) > 1:
         message["Bcc"] = ", ".join(recipients[1:])
     message.set_content(
-        "Your daily Tenderite Document Portal access code is:\n\n"
+        "Your daily access code is:\n\n"
         f"    {code}\n\n"
         f"This code expires at midnight ({TIME_ZONE}) on "
         f"{expires_at.strftime('%d %B %Y')}.\n\n"
-        "Enter the five-character code in the portal access window. "
+        "Go to https://tenderite.onrender.com and enter this five-character code in the portal access window to access submitted tenders.\n\n"
         "Do not forward this email to unauthorised people."
+        "Regards,\n1505"
     )
     raw_message = base64.urlsafe_b64encode(message.as_bytes()).decode("ascii")
 

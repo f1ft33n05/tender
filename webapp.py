@@ -98,6 +98,55 @@ small{{display:block;margin-top:17px;color:#718096;line-height:1.4;text-align:ce
 </main></div></body></html>"""
 
 
+def login_page(message=""):
+    notice = (
+        f'<p class="notice">{html.escape(message)}</p>'
+        if message else ""
+    )
+
+    return f"""<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Connect Tenderite</title>
+<style>
+*{{box-sizing:border-box}}
+body{{font-family:Arial,sans-serif;background:#f4f6f8;
+margin:0;min-height:100vh;display:grid;place-items:center;padding:20px}}
+.card{{background:white;padding:28px;border-radius:14px;
+width:100%;max-width:420px;box-shadow:0 3px 20px #0001}}
+h1{{font-size:23px;color:#17202a}}
+p{{color:#64748b;line-height:1.5}}
+label{{display:block;margin:16px 0 7px;font-weight:600}}
+input{{width:100%;padding:13px;border:1px solid #cbd5e1;
+border-radius:8px;font-size:16px}}
+button{{width:100%;margin-top:20px;padding:13px;
+background:#173f5f;color:white;border:0;border-radius:8px;
+font-size:16px;cursor:pointer}}
+.notice{{background:#fff4e5;padding:11px;border-radius:8px;color:#7d4e00}}
+</style>
+</head>
+<body>
+<main class="card">
+<h1>Connect Tenderite</h1>
+<p>Enter your Tenderite account credentials to establish the document retrieval session.</p>
+{notice}
+<form method="post" action="/connect">
+<label for="username">Tenderite username</label>
+<input id="username" name="username" type="text" required autocomplete="username">
+
+<label for="password">Tenderite password</label>
+<input id="password" name="password" type="password" required autocomplete="current-password">
+
+<button type="submit">Connect Tenderite</button>
+</form>
+</main>
+</body>
+</html>"""
+
+
+
 def verify_origin(request: Request):
     origin = request.headers.get("origin")
     if origin and origin.rstrip("/") != str(request.base_url).rstrip("/"):
